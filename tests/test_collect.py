@@ -560,3 +560,28 @@ def test_neighbor_state():
         "192.168.88.13": None,
         "192.168.88.14": "delay",
     }
+
+
+@pytest.mark.skipif(
+    "state" not in ArpEntry.model_fields, reason="needs an omini-sdk whose ArpEntry has state"
+)
+def test_neighbor_state_outside_omini_list_is_left_out():
+    from omini_mikrotik.collect import resolved
+
+    rows = [
+        {"address": "fe80::10", "mac-address": "AA:00:00:00:00:10", "status": "noarp"},
+        {"address": "fe80::11", "mac-address": "AA:00:00:00:00:11", "status": "probe"},
+        {"address": "fe80::12", "mac-address": "AA:00:00:00:00:12", "status": "permanent"},
+        {"address": "fe80::13", "mac-address": "AA:00:00:00:00:13", "status": "incomplete"},
+    ]
+    got = {e.ip: e.state for e in resolved(rows)}
+    assert got == {"fe80::10": None, "fe80::11": "probe", "fe80::12": "permanent"}
+
+
+def test_neighbor_state_left_out_for_an_omini_without_the_field(monkeypatch):
+    import omini_mikrotik.collect as collect_mod
+
+    monkeypatch.setattr(collect_mod, "STATE_KNOWN", False)
+    rows = [{"address": "192.168.88.11", "mac-address": "AA:00:00:00:00:11", "status": "stale"}]
+    (e,) = collect_mod.resolved(rows)
+    assert "state" not in e.model_dump(exclude_none=True)
